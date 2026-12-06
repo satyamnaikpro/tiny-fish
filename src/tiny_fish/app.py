@@ -19,6 +19,63 @@ from .observability import init_observability, is_langfuse_enabled
 from .pipeline import run_reality_check
 
 load_dotenv()
+
+
+_PLACEHOLDER_PREFIXES = ("your-", "sk-tinyfish-your-", "pk-lf-...", "sk-lf-...")
+
+
+def _clean_env_value(raw: str | None) -> str:
+    """Strip whitespace and accidental surrounding quotes from env var values."""
+    if not raw:
+        return ""
+    cleaned = raw.strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "'"):
+        cleaned = cleaned[1:-1].strip()
+    if cleaned.lower().startswith(_PLACEHOLDER_PREFIXES):
+        return ""
+    return cleaned
+
+
+def normalize_api_keys() -> dict[str, bool]:
+    """Normalize API key env vars in-place and report availability."""
+    tinyfish_key = _clean_env_value(os.getenv("TINYFISH_API_KEY"))
+    if tinyfish_key:
+        os.environ["TINYFISH_API_KEY"] = tinyfish_key
+    else:
+        os.environ.pop("TINYFISH_API_KEY", None)
+
+    google_key = _clean_env_value(os.getenv("GOOGLE_API_KEY"))
+    gemini_key = _clean_env_value(os.getenv("GEMINI_API_KEY"))
+    resolved_gemini = google_key or gemini_key
+    if resolved_gemini:
+        os.environ["GOOGLE_API_KEY"] = resolved_gemini
+        if gemini_key:
+            os.environ["GEMINI_API_KEY"] = gemini_key
+        else:
+            os.environ.pop("GEMINI_API_KEY", None)
+    else:
+        os.environ.pop("GOOGLE_API_KEY", None)
+        os.environ.pop("GEMINI_API_KEY", None)
+
+    return {
+        "tinyfish": bool(tinyfish_key),
+        "google_gemini": bool(resolved_gemini),
+        "langfuse": is_langfuse_enabled(),
+    }
+
+
+def _format_pipeline_error(exc: Exception) -> str:
+    msg = str(exc)
+    if "API_KEY_INVALID" in msg or "API key not valid" in msg:
+        return (
+            "Google Gemini rejected GOOGLE_API_KEY (API_KEY_INVALID). "
+            "Verify GOOGLE_API_KEY in Vercel Environment Variables (no quotes/spaces, enabled for Preview & Production) "
+            "and remove any HTTP-referrer or IP restrictions on the key, then redeploy."
+        )
+    return msg
+
+
+normalize_api_keys()
 init_observability()
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -42,28 +99,29 @@ def health() -> dict[str, object]:
     """Report which pipeline credentials are currently configured."""
     return {
         "status": "ok",
-        "keys": {
-            "tinyfish": bool(os.getenv("TINYFISH_API_KEY")),
-            "google_gemini": bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")),
-            "langfuse": is_langfuse_enabled(),
-        },
+        "keys": normalize_api_keys(),
     }
 
 
 @app.post("/api/check", response_model=RealityCheckResponse)
 async def check_claim(payload: CheckRequest) -> RealityCheckResponse:
     """Run the full 6-step Reality Check pipeline and return the Timeline payload."""
-    if not os.getenv("TINYFISH_API_KEY"):
+    keys = normalize_api_keys()
+    if not keys["tinyfish"]:
         raise HTTPException(status_code=400, detail="TINYFISH_API_KEY is missing from environment/.env")
-    if not (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")):
+    if not keys["google_gemini"]:
         raise HTTPException(status_code=400, detail="GOOGLE_API_KEY is missing from environment/.env")
-    return await run_reality_check(payload.claim)
+    try:
+        return await run_reality_check(payload.claim)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=_format_pipeline_error(exc)) from exc
 
 
 @app.post("/api/check/stream")
 async def check_claim_stream(payload: CheckRequest) -> StreamingResponse:
     """Stream live 6-step pipeline progress events followed by the final timeline payload."""
-    if not os.getenv("TINYFISH_API_KEY") or not (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")):
+    keys = normalize_api_keys()
+    if not keys["tinyfish"] or not keys["google_gemini"]:
         raise HTTPException(
             status_code=400,
             detail="Both TINYFISH_API_KEY and GOOGLE_API_KEY are required in .env",
@@ -79,7 +137,7 @@ async def check_claim_stream(payload: CheckRequest) -> StreamingResponse:
             result = await run_reality_check(payload.claim, on_progress=on_progress)
             await queue.put(_sse_frame("result", result.model_dump()))
         except Exception as exc:
-            await queue.put(_sse_frame("error", {"message": str(exc)}))
+            await queue.put(_sse_frame("error", {"message": _format_pipeline_error(exc)}))
         finally:
             await queue.put(None)
 

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
-from tiny_fish.app import app
+from tiny_fish.app import _format_pipeline_error, app, normalize_api_keys
 from tiny_fish.models import (
     ChangeFlag,
     CheckableStatement,
@@ -134,6 +135,25 @@ class AppApiTests(unittest.TestCase):
         health_res = self.client.get("/api/health")
         self.assertEqual(health_res.status_code, 200)
         self.assertEqual(health_res.json()["status"], "ok")
+
+    def test_normalize_api_keys_strips_quotes_and_rejects_placeholders(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "TINYFISH_API_KEY": '  "sk-tinyfish-real-test"  ',
+                "GOOGLE_API_KEY": "your-gemini-api-key-here",
+                "GEMINI_API_KEY": " 'AIzaTestKey123' ",
+            },
+            clear=False,
+        ):
+            status = normalize_api_keys()
+            self.assertTrue(status["tinyfish"])
+            self.assertTrue(status["google_gemini"])
+            self.assertEqual(os.environ["TINYFISH_API_KEY"], "sk-tinyfish-real-test")
+            self.assertEqual(os.environ["GOOGLE_API_KEY"], "AIzaTestKey123")
+
+        friendly = _format_pipeline_error(RuntimeError("400 INVALID_ARGUMENT API_KEY_INVALID"))
+        self.assertIn("Vercel Environment Variables", friendly)
 
     def test_check_and_stream_with_mocked_pipeline(self) -> None:
         stmt = CheckableStatement(id="stmt-1", text="Global EV sales rose 35% in 2025.")
