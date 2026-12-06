@@ -1,6 +1,6 @@
 # Reality Check Engine (`tiny-fish`)
 
-> **Live Demo:** https://tiny-fish-satyamnaik.vercel.app/  
+> **Live Demo:** https://tiny-fish-blond.vercel.app/  
 > **Demo Video:** [demo/reality-check-engine-demo.mp4](demo/reality-check-engine-demo.mp4)
 
 Trace any claim back to its earliest primary source using **Google ADK (Gemini)**, **TinyFish** (`datasets`, `research`, `fetch`), deterministic plain-Python verification, **Langfuse**, and a **FastAPI + Vanilla JS** Timeline UI.
@@ -22,7 +22,7 @@ Trace any claim back to its earliest primary source using **Google ADK (Gemini)*
 
 ### Option 1: Any Phone, Tablet, or Browser (Zero Setup)
 Open the live deployment directly from any device with internet access:
-- **https://tiny-fish-satyamnaik.vercel.app/**
+- **https://tiny-fish-blond.vercel.app/**
 
 ---
 
