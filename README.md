@@ -31,3 +31,14 @@ Trace any claim back to its earliest primary source using **Google ADK (Gemini)*
 ```powershell
 uv run python -m unittest discover -s tests -v
 ```
+
+## Deploy to Vercel
+
+This repository is pre-configured for Vercel's Python + FastAPI Fluid Compute runtime (`[tool.vercel]` entrypoint in `pyproject.toml` and `maxDuration: 300` in `vercel.json`):
+
+1. Push `main` to GitHub (`git push origin main`).
+2. Import the `tiny-fish` repository at **https://vercel.com/new** (or run `npx vercel --prod`).
+3. Add the following Environment Variables in Vercel Project Settings:
+   - `TINYFISH_API_KEY`
+   - `GOOGLE_API_KEY`
+   - Optional: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`
