@@ -14,8 +14,10 @@ from tiny_fish.models import (
     LedgerRow,
     SourceNode,
 )
+from tiny_fish.tracer import _pick_best_snippet
 from tiny_fish.verdict_agent import VerdictOutput
 from tiny_fish.verify import quote_exists_word_for_word, verify_sources_against_pages
+from tinyfish.research.types import ResearchClaim, ResearchEvidence
 
 
 class VerifyTests(unittest.TestCase):
@@ -75,6 +77,49 @@ class VerifyTests(unittest.TestCase):
         self.assertIn("dated earlier than primary source", dropped_by_url["https://early-bad.example.com/rumor"] or "")
         self.assertIn("link not live", dropped_by_url["https://dead.example.com/404"] or "")
         self.assertIn("quote not found", dropped_by_url["https://misquote.example.com/post"] or "")
+
+    def test_verified_context_and_best_snippet_selection(self) -> None:
+        ev = ResearchEvidence(
+            url="https://cfa.example.edu/venus",
+            title="CfA",
+            subquestions_covered=["q1"],
+            source_quality="secondary",
+            claims=[
+                ResearchClaim(
+                    claim="orbital period",
+                    snippet="Venus takes 224.65 days to orbit the Sun.",
+                    subquestion_id="q1",
+                    confidence="high",
+                ),
+                ResearchClaim(
+                    claim="day longer than year",
+                    snippet="A sidereal day on Venus lasts 243 Earth days, longer than its year.",
+                    subquestion_id="q1",
+                    confidence="high",
+                ),
+            ],
+        )
+        picked = _pick_best_snippet(ev, "A day on Venus is longer than a year there.")
+        self.assertIn("longer than its year", picked)
+
+        node = SourceNode(
+            url="https://cfa.example.edu/venus",
+            publisher="CfA",
+            published_date="2019-10-18",
+            exact_wording=picked,
+            source_quality="secondary",
+        )
+        pages = {
+            "https://cfa.example.edu/venus": (
+                "Intro text. A sidereal day on Venus lasts 243 Earth days, longer than its year. End text.",
+                None,
+            )
+        }
+        passed, dropped = verify_sources_against_pages([node], pages)
+        self.assertEqual(len(dropped), 0)
+        self.assertEqual(len(passed), 1)
+        self.assertIsNotNone(passed[0].verified_context)
+        self.assertIn("243 earth days", passed[0].verified_context or "")
 
 
 class AppApiTests(unittest.TestCase):

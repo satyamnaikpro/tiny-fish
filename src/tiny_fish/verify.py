@@ -51,6 +51,22 @@ def quote_exists_word_for_word(quote: str, page_text: str) -> bool:
     return norm_quote in norm_page
 
 
+def extract_verified_context(quote: str, page_text: str, window_chars: int = 500) -> str | None:
+    """Extract a bounded excerpt around `quote` from the verified page for Step 05 Verdict."""
+    if not page_text:
+        return None
+    norm_quote = normalize_for_quote_match(quote)
+    norm_page = normalize_for_quote_match(page_text)
+    if not norm_quote:
+        return None
+    idx = norm_page.find(norm_quote)
+    if idx < 0:
+        return None
+    start = max(0, idx - window_chars // 2)
+    end = min(len(norm_page), idx + len(norm_quote) + window_chars // 2)
+    return norm_page[start:end].strip()
+
+
 def parse_date_safe(raw: str | None) -> datetime | None:
     """Parse common ISO / human publication dates into UTC datetimes."""
     if not raw:
@@ -154,11 +170,13 @@ def verify_sources_against_pages(
             reasons.append("dated earlier than primary source")
 
         ok = link_live and quote_found and dates_ordered
+        context = extract_verified_context(node.exact_wording, fetched_pages[node.url][0]) if ok else None
         result = VerificationResult(
             url=node.url,
             publisher=node.publisher,
             published_date=node.published_date,
             exact_wording=node.exact_wording,
+            verified_context=context,
             source_quality=node.source_quality,
             link_live=link_live,
             quote_found=quote_found,

@@ -56,6 +56,7 @@ class VerificationResult(BaseModel):
     publisher: str | None = None
     published_date: str | None = None
     exact_wording: str
+    verified_context: str | None = None
     source_quality: str = "unknown"
     link_live: bool
     quote_found: bool

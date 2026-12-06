@@ -19,7 +19,7 @@ from .models import (
 )
 from .observability import current_trace_id, flush_observability, init_observability, traced
 from .split_agent import split_claim
-from .tracer import trace_to_primary_source
+from .tracer import merge_ledger_into_sources, trace_to_primary_source
 from .verdict_agent import VerdictOutput, judge_statement
 from .verify import verify_sources
 
@@ -83,18 +83,24 @@ async def _process_statement(
     async def _trace_status(msg: str) -> None:
         await _notify(on_progress, 3, msg)
 
-    await _notify(on_progress, 2, f"Building repeat ledger (TinySet) for {stmt.id}…")
-    try:
-        ledger_rows = await _step_ledger(stmt, client, _ledger_status)
-    except Exception:
-        ledger_rows = []
+    # Run TinySet (02 Ledger) and TinyResearch (03 Trace) concurrently to cut wall-clock latency
+    # nearly in half, then merge both sets of discovered URLs before Step 04 Verify.
+    await _notify(on_progress, 2, f"Running TinySet Ledger & TinyResearch Trace in parallel for {stmt.id}…")
 
-    await _notify(on_progress, 3, f"Tracing citations to primary source (TinyResearch) for {stmt.id}…")
-    try:
-        trace_brief, traced_sources = await _step_trace(stmt, ledger_rows, client, _trace_status)
-    except Exception as exc:
-        trace_brief = f"Research failed: {exc}"
-        traced_sources = []
+    async def _run_ledger() -> list[LedgerRow]:
+        try:
+            return await _step_ledger(stmt, client, _ledger_status)
+        except Exception:
+            return []
+
+    async def _run_trace() -> tuple[str, list[SourceNode]]:
+        try:
+            return await _step_trace(stmt, [], client, _trace_status)
+        except Exception as exc:
+            return f"Research failed: {exc}", []
+
+    ledger_rows, (trace_brief, traced_sources) = await asyncio.gather(_run_ledger(), _run_trace())
+    traced_sources = merge_ledger_into_sources(traced_sources, ledger_rows)
 
     await _notify(on_progress, 4, f"Running plain-Python verification checks for {stmt.id}…")
     try:

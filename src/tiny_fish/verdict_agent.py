@@ -25,8 +25,9 @@ _verdict_agent = Agent(
     description="Compares a claim against verified primary and secondary sources to rule on fidelity.",
     instruction=(
         "You are a strict forensic fact-checking editor. Compare the input statement against the verified "
-        "source chain (ordered earliest primary source to latest repeat). Choose exactly one verdict:\n"
-        "- 'matches': numbers, facts, and wording align accurately with the earliest primary source.\n"
+        "source chain (ordered earliest primary source to latest repeat). Use both each source's exact_wording "
+        "and its verified_context excerpt from the fetched page, plus trace_brief. Choose exactly one verdict:\n"
+        "- 'matches': numbers, facts, and wording align accurately with the verified primary/credible source.\n"
         "- 'rounded': a precise figure in the primary source was rounded, approximated, or turned into a range.\n"
         "- 'changed': scope, qualifier, attribution, timeframe, or meaning shifted along the chain.\n"
         "- 'misquoted': a direct quote or attributed wording does not match what the source actually said.\n"
