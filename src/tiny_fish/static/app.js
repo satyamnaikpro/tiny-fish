@@ -73,22 +73,19 @@ function renderReport(data) {
     traceHeader +
     data.statements
       .map((item) => {
-        const hops = item.verified_timeline.length
-          ? item.verified_timeline
-              .map(
-                (hop) => `
+        const bestArticle = item.verified_timeline[0];
+        const hops = bestArticle
+          ? `
           <div class="hop">
             <div class="hop-meta">
-              <strong>${escapeHtml(hop.publisher || "Source")} (${escapeHtml(hop.source_quality)})</strong>
-              <span>${escapeHtml(hop.published_date || "Date unknown")} · ${hop.link_live ? "LIVE" : "DEAD"} · ${hop.quote_found ? "QUOTE VERIFIED" : "UNVERIFIED"} · ${hop.dates_ordered ? "DATE OK" : "DATE OUT OF ORDER"}</span>
+              <strong>Verified Source · ${escapeHtml(bestArticle.publisher || "Source")} (${escapeHtml(bestArticle.source_quality)})</strong>
+              <span>${escapeHtml(bestArticle.published_date || "Reference page")} · ${bestArticle.link_live ? "LIVE" : "DEAD"} · ${bestArticle.quote_found ? "QUOTE VERIFIED" : "UNVERIFIED"} · ${bestArticle.dates_ordered ? "DATE OK" : "DATE OUT OF ORDER"}</span>
             </div>
-            <p class="hop-quote">"${escapeHtml(hop.exact_wording)}"</p>
-            <a href="${escapeHtml(hop.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hop.url)}</a>
+            <p class="hop-quote">"${escapeHtml(bestArticle.exact_wording)}"</p>
+            <a href="${escapeHtml(bestArticle.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(bestArticle.url)}</a>
           </div>
         `
-              )
-              .join("")
-          : `<div class="hop">No verified primary source passed all checks.</div>`;
+          : `<div class="hop">No verified source article found stating this fact.</div>`;
 
         const flagsHtml = item.change_flags.length
           ? `<div class="flags-list">${item.change_flags

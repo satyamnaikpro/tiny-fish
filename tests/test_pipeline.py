@@ -71,8 +71,8 @@ class VerifyTests(unittest.TestCase):
             "https://misquote.example.com/post": ("Nothing like that quote appears here.", None),
         }
 
-        passed, dropped = verify_sources_against_pages(sources, pages)
-        self.assertEqual([p.url for p in passed], ["https://primary.example.com/report", "https://repeat.example.com/article"])
+        passed, dropped = verify_sources_against_pages(sources, pages, statement_text="Sales rose 35%", max_results=1)
+        self.assertEqual([p.url for p in passed], ["https://repeat.example.com/article"])
         dropped_by_url = {d.url: d.dropped_reason for d in dropped}
         self.assertIn("dated earlier than primary source", dropped_by_url["https://early-bad.example.com/rumor"] or "")
         self.assertIn("link not live", dropped_by_url["https://dead.example.com/404"] or "")

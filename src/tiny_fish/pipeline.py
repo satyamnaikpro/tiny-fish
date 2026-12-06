@@ -58,9 +58,10 @@ async def _step_trace(
 @traced(name="04_verify_python", as_type="chain")
 async def _step_verify(
     sources: list[SourceNode],
+    statement_text: str,
     client: AsyncTinyFish,
 ) -> tuple[list[VerificationResult], list[VerificationResult]]:
-    return await verify_sources(sources, client=client)
+    return await verify_sources(sources, statement_text=statement_text, max_results=1, client=client)
 
 
 @traced(name="05_verdict", as_type="agent")
@@ -104,7 +105,7 @@ async def _process_statement(
 
     await _notify(on_progress, 4, f"Running plain-Python verification checks for {stmt.id}…")
     try:
-        verified_timeline, dropped_sources = await _step_verify(traced_sources, client)
+        verified_timeline, dropped_sources = await _step_verify(traced_sources, stmt.text, client)
     except Exception as exc:
         verified_timeline = []
         dropped_sources = [

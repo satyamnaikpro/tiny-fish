@@ -15,12 +15,38 @@ from .models import CheckableStatement, LedgerRow, SourceNode
 StatusHook = Callable[[str], Awaitable[None]]
 
 _STOPWORDS = frozenset(
-    {"the", "a", "an", "is", "are", "was", "were", "that", "this", "in", "on", "of", "to", "for", "and", "or", "by"}
+    {
+        "the",
+        "a",
+        "an",
+        "is",
+        "are",
+        "was",
+        "were",
+        "that",
+        "this",
+        "there",
+        "in",
+        "on",
+        "of",
+        "to",
+        "for",
+        "and",
+        "or",
+        "by",
+        "than",
+        "its",
+        "it",
+        "with",
+        "from",
+        "as",
+        "at",
+    }
 )
 
 
 def _statement_tokens(text: str) -> set[str]:
-    return {t for t in re.findall(r"[a-z0-9]+", text.lower()) if len(t) > 2 and t not in _STOPWORDS}
+    return {t for t in re.findall(r"[a-z0-9]+", text.lower()) if (t.isdigit() or len(t) > 2) and t not in _STOPWORDS}
 
 
 def _pick_best_snippet(ev: ResearchEvidence, statement_text: str) -> str:
@@ -104,11 +130,11 @@ async def trace_to_primary_source(
     statement: CheckableStatement,
     ledger_rows: list[LedgerRow] | None = None,
     *,
-    timeout_seconds: float = 55.0,
+    timeout_seconds: float = 45.0,
     on_status: StatusHook | None = None,
     client: AsyncTinyFish | None = None,
 ) -> tuple[str, list[SourceNode]]:
-    """Run TinyResearch (`client.research`) and return `(cited_brief, source_nodes)`."""
+    """Run TinyResearch + TinySearch concurrently and return `(cited_brief, source_nodes)`."""
     owns_client = client is None
     tf = client or AsyncTinyFish()
     run_id: str | None = None
@@ -132,26 +158,58 @@ async def trace_to_primary_source(
                         label = event.event.replace("_", " ")
                         await on_status(f"TinyResearch ({statement.id}): {label}…")
 
-        try:
-            await asyncio.wait_for(_stream_until_done(), timeout=timeout_seconds)
-        except TimeoutError:
-            if on_status is not None:
-                await on_status(f"TinyResearch ({statement.id}): time cap reached, collecting gathered evidence…")
-            if run_id:
-                await tf.research.cancel(run_id)
+        async def _run_research() -> None:
+            try:
+                await asyncio.wait_for(_stream_until_done(), timeout=timeout_seconds)
+            except TimeoutError:
+                if on_status is not None:
+                    await on_status(f"TinyResearch ({statement.id}): time cap reached, collecting gathered evidence…")
+                if run_id:
+                    await tf.research.cancel(run_id)
 
-        if not run_id:
-            return "", []
+        async def _run_search() -> list[SourceNode]:
+            try:
+                resp = await tf.search.query(
+                    statement.text,
+                    location="US",
+                    language="en",
+                    exclude_domains="reddit.com,quora.com,pinterest.com",
+                )
+                return [
+                    SourceNode(
+                        url=r.url,
+                        title=r.title,
+                        publisher=r.publisher or r.site_name or _domain_publisher(r.url),
+                        published_date=r.date,
+                        exact_wording=r.snippet.strip(),
+                        source_quality="primary"
+                        if any(ext in r.site_name.lower() for ext in (".gov", ".edu", "nasa.", "who.", "iea."))
+                        else "secondary",
+                    )
+                    for r in resp.results[:6]
+                ]
+            except Exception:
+                return []
 
-        detail = await tf.research.get(run_id)
+        _, search_nodes = await asyncio.gather(_run_research(), _run_search())
+
         brief = final_brief_from_stream
-        if not brief:
-            if detail.deep_result and detail.deep_result.result:
-                brief = detail.deep_result.result
-            elif detail.quick_result and detail.quick_result.answer:
-                brief = detail.quick_result.answer
+        nodes: list[SourceNode] = []
+        if run_id:
+            detail = await tf.research.get(run_id)
+            if not brief:
+                if detail.deep_result and detail.deep_result.result:
+                    brief = detail.deep_result.result
+                elif detail.quick_result and detail.quick_result.answer:
+                    brief = detail.quick_result.answer
+            nodes = [_evidence_to_node(ev, statement.text) for ev in (detail.evidence or [])]
 
-        nodes = [_evidence_to_node(ev, statement.text) for ev in (detail.evidence or [])]
+        seen_urls = {node.url for node in nodes}
+        for snode in search_nodes:
+            if snode.url not in seen_urls:
+                nodes.append(snode)
+                seen_urls.add(snode.url)
+
         if ledger_rows:
             nodes = merge_ledger_into_sources(nodes, ledger_rows)
         return brief, nodes
