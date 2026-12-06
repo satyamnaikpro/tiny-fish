@@ -95,4 +95,11 @@ async def check_claim_stream(payload: CheckRequest) -> StreamingResponse:
             if not task.done():
                 task.cancel()
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )
