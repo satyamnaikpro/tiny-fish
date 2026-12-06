@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reality Check Engine</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span>REALITY CHECK ENGINE</span>
+      </div>
+      <div id="key-status" class="key-status">Checking keys...</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <p class="eyebrow">01 SPLIT · 02 LEDGER · 03 TRACE · 04 VERIFY · 05 VERDICT · 06 SHOW</p>
+      <h1>Paste any claim.<br /><span class="accent">Trace it to the source.</span></h1>
+      <p class="subtitle">
+        Trace every article that repeated it back to the original. Show each step with exact wording and flag what changed.
+      </p>
+
+      <form id="claim-form" class="claim-form">
+        <textarea
+          id="claim-input"
+          rows="3"
+          placeholder="Paste a claim, statistic, or quote (e.g., 'Global EV sales rose 35% in 2025 according to IEA')..."
+          required
+        ></textarea>
+        <div class="form-actions">
+          <div class="legend">
+            <span class="tag tag-matches">MATCHES</span>
+            <span class="tag tag-rounded">ROUNDED</span>
+            <span class="tag tag-changed">CHANGED</span>
+            <span class="tag tag-misquoted">MISQUOTED</span>
+            <span class="tag tag-no_original_source">NO SOURCE FOUND</span>
+          </div>
+          <button id="submit-btn" type="submit">Trace Claim</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="pipeline-wrap" class="hidden">
+      <div id="pipeline-bar" class="pipeline-bar">
+        <div class="step" data-step="1"><span>01</span>Split</div>
+        <div class="step" data-step="2"><span>02</span>Ledger</div>
+        <div class="step" data-step="3"><span>03</span>Trace</div>
+        <div class="step" data-step="4"><span>04</span>Verify</div>
+        <div class="step" data-step="5"><span>05</span>Verdict</div>
+        <div class="step" data-step="6"><span>06</span>Show</div>
+      </div>
+      <p id="status-line" class="status-line"></p>
+    </section>
+
+    <section id="results" class="results"></section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
