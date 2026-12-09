@@ -17,7 +17,13 @@ from .models import (
     StatementReport,
     VerificationResult,
 )
-from .observability import current_trace_id, flush_observability, init_observability, traced
+from .observability import (
+    current_trace_id,
+    flush_observability,
+    init_observability,
+    score_pipeline_trace,
+    traced,
+)
 from .split_agent import split_claim
 from .tracer import merge_ledger_into_sources, trace_to_primary_source
 from .verdict_agent import VerdictOutput, judge_statement
@@ -31,7 +37,7 @@ async def _notify(cb: ProgressCallback | None, step: int, message: str, data: di
         await cb(step, message, data)
 
 
-@traced(name="01_split", as_type="agent")
+@traced(name="01_split", as_type="generation")
 async def _step_split(claim: str) -> list[CheckableStatement]:
     return await split_claim(claim)
 
@@ -64,7 +70,7 @@ async def _step_verify(
     return await verify_sources(sources, statement_text=statement_text, max_results=1, client=client)
 
 
-@traced(name="05_verdict", as_type="agent")
+@traced(name="05_verdict", as_type="generation")
 async def _step_verdict(
     stmt: CheckableStatement,
     verified_timeline: list[VerificationResult],
@@ -161,12 +167,14 @@ async def run_reality_check(
         )
 
     await _notify(on_progress, 6, "Rendering timeline and flushing Langfuse trace…")
+    report_list = list(reports)
+    score_pipeline_trace(report_list)
     trace_id = current_trace_id()
     flush_observability()
 
     return RealityCheckResponse(
         claim=cleaned_claim,
         mode="live",
-        statements=list(reports),
+        statements=report_list,
         trace_id=trace_id,
     )

@@ -149,4 +149,17 @@ This repository is configured for Vercel's Python + FastAPI Fluid Compute runtim
 3. Add these Environment Variables in **Vercel Project Settings → Environment Variables**:
    - `TINYFISH_API_KEY`
    - `GOOGLE_API_KEY`
-   - Optional: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`
+   - Optional (for tracing & prompt evals): `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`
+
+---
+
+## Langfuse Prompt Evaluation Setup
+
+When `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are configured:
+
+1. **Managed Prompts (Optional):** Create text prompts in Langfuse **Prompts** named:
+   - `reality-check-split` (Step 01 Split instruction)
+   - `reality-check-verdict` (Step 05 Verdict instruction)
+   The app fetches the `production` label with a 60s cache and safely falls back to the built-in instructions if not created yet.
+2. **Automatic Trace Scores:** Every run logs deterministic verification metrics (`statements_extracted`, `sources_verified_count`, `verification_pass_rate`, `has_verified_source`, and `primary_verdict`).
+3. **UI Feedback (`POST /api/feedback`):** When Langfuse is active, each result displays **Helpful / Inaccurate** buttons to record `user_feedback` (`1` / `0`) directly on the trace.

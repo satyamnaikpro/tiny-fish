@@ -14,8 +14,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .models import CheckRequest, RealityCheckResponse
-from .observability import init_observability, is_langfuse_enabled
+from .models import CheckRequest, FeedbackRequest, RealityCheckResponse
+from .observability import init_observability, is_langfuse_enabled, record_user_feedback
 from .pipeline import run_reality_check
 
 load_dotenv()
@@ -56,6 +56,19 @@ def normalize_api_keys() -> dict[str, bool]:
     else:
         os.environ.pop("GOOGLE_API_KEY", None)
         os.environ.pop("GEMINI_API_KEY", None)
+
+    langfuse_pub = _clean_env_value(os.getenv("LANGFUSE_PUBLIC_KEY"))
+    langfuse_sec = _clean_env_value(os.getenv("LANGFUSE_SECRET_KEY"))
+    langfuse_url = _clean_env_value(os.getenv("LANGFUSE_BASE_URL")) or _clean_env_value(os.getenv("LANGFUSE_HOST"))
+    for key_name, val in (
+        ("LANGFUSE_PUBLIC_KEY", langfuse_pub),
+        ("LANGFUSE_SECRET_KEY", langfuse_sec),
+        ("LANGFUSE_BASE_URL", langfuse_url),
+    ):
+        if val:
+            os.environ[key_name] = val
+        else:
+            os.environ.pop(key_name, None)
 
     return {
         "tinyfish": bool(tinyfish_key),
@@ -161,3 +174,11 @@ async def check_claim_stream(payload: CheckRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.post("/api/feedback")
+def submit_feedback(payload: FeedbackRequest) -> dict[str, object]:
+    """Record a thumbs-up/down user evaluation score on the given Langfuse trace."""
+    normalize_api_keys()
+    recorded = record_user_feedback(payload.trace_id, payload.value, payload.comment)
+    return {"status": "ok", "recorded": recorded}

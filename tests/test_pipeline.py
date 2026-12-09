@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 from tiny_fish.app import _format_pipeline_error, app, normalize_api_keys
+from tiny_fish.observability import resolve_prompt
 from tiny_fish.models import (
     ChangeFlag,
     CheckableStatement,
@@ -143,17 +144,53 @@ class AppApiTests(unittest.TestCase):
                 "TINYFISH_API_KEY": '  "sk-tinyfish-real-test"  ',
                 "GOOGLE_API_KEY": "your-gemini-api-key-here",
                 "GEMINI_API_KEY": " 'AIzaTestKey123' ",
+                "LANGFUSE_PUBLIC_KEY": ' "pk-lf-real-123" ',
+                "LANGFUSE_SECRET_KEY": "sk-lf-...",
+                "LANGFUSE_HOST": " https://us.cloud.langfuse.com ",
             },
             clear=False,
         ):
             status = normalize_api_keys()
             self.assertTrue(status["tinyfish"])
             self.assertTrue(status["google_gemini"])
+            self.assertFalse(status["langfuse"])
             self.assertEqual(os.environ["TINYFISH_API_KEY"], "sk-tinyfish-real-test")
             self.assertEqual(os.environ["GOOGLE_API_KEY"], "AIzaTestKey123")
+            self.assertEqual(os.environ["LANGFUSE_BASE_URL"], "https://us.cloud.langfuse.com")
 
         friendly = _format_pipeline_error(RuntimeError("400 INVALID_ARGUMENT API_KEY_INVALID"))
         self.assertIn("Vercel Environment Variables", friendly)
+
+    def test_resolve_prompt_fallback_and_langfuse_override(self) -> None:
+        with patch("tiny_fish.observability.init_observability", return_value=False):
+            text, client = resolve_prompt("reality-check-split", "fallback prompt")
+            self.assertEqual(text, "fallback prompt")
+            self.assertIsNone(client)
+
+        class _FakePrompt:
+            version = 3
+
+            def compile(self) -> str:
+                return "managed prompt v3"
+
+        class _FakeLangfuse:
+            def get_prompt(self, name: str, **kwargs: object) -> _FakePrompt:
+                return _FakePrompt()
+
+        with (
+            patch("tiny_fish.observability.init_observability", return_value=True),
+            patch("langfuse.get_client", return_value=_FakeLangfuse()),
+        ):
+            text, client = resolve_prompt("reality-check-split", "fallback prompt")
+            self.assertEqual(text, "managed prompt v3")
+            self.assertEqual(getattr(client, "version", None), 3)
+
+    def test_feedback_endpoint(self) -> None:
+        with patch("tiny_fish.app.record_user_feedback", return_value=True) as mock_fb:
+            res = self.client.post("/api/feedback", json={"trace_id": "trace-abc-123", "value": 1})
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json(), {"status": "ok", "recorded": True})
+            mock_fb.assert_called_once_with("trace-abc-123", 1, None)
 
     def test_check_and_stream_with_mocked_pipeline(self) -> None:
         stmt = CheckableStatement(id="stmt-1", text="Global EV sales rose 35% in 2025.")

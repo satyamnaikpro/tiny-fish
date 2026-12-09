@@ -66,7 +66,15 @@ function renderReport(data) {
   }
 
   const traceHeader = data.trace_id
-    ? `<div class="trace-pill">Langfuse Trace ID: <code>${escapeHtml(data.trace_id)}</code></div>`
+    ? `<div class="trace-bar">
+        <div class="trace-pill">Langfuse Trace ID: <code>${escapeHtml(data.trace_id)}</code></div>
+        <div class="feedback-controls" data-trace-id="${escapeHtml(data.trace_id)}">
+          <span class="feedback-label">Eval:</span>
+          <button type="button" class="feedback-btn" data-score="1">Helpful</button>
+          <button type="button" class="feedback-btn" data-score="0">Inaccurate</button>
+          <span class="feedback-status"></span>
+        </div>
+      </div>`
     : "";
 
   resultsEl.innerHTML =
@@ -203,6 +211,41 @@ form.addEventListener("submit", async (e) => {
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = "Trace Claim";
+  }
+});
+
+resultsEl.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".feedback-btn");
+  if (!btn) return;
+  const wrap = btn.closest(".feedback-controls");
+  const traceId = wrap?.dataset.traceId;
+  if (!traceId) return;
+
+  const value = Number(btn.dataset.score);
+  const statusEl = wrap.querySelector(".feedback-status");
+  wrap.querySelectorAll(".feedback-btn").forEach((b) => {
+    b.disabled = true;
+    b.classList.toggle("selected", b === btn);
+  });
+  if (statusEl) statusEl.textContent = "Saving...";
+
+  try {
+    const res = await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trace_id: traceId, value }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+    if (statusEl) {
+      statusEl.textContent = body.recorded ? "Saved to Langfuse" : "Langfuse disabled";
+      statusEl.classList.toggle("saved", Boolean(body.recorded));
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    wrap.querySelectorAll(".feedback-btn").forEach((b) => {
+      b.disabled = false;
+    });
   }
 });
 

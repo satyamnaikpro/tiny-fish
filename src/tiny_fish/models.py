@@ -93,3 +93,11 @@ class RealityCheckResponse(BaseModel):
     mode: Literal["live", "preview"] = "preview"
     statements: list[StatementReport] = Field(default_factory=list)
     trace_id: str | None = None
+
+
+class FeedbackRequest(BaseModel):
+    """User evaluation feedback linked to a Langfuse trace."""
+
+    trace_id: str = Field(..., min_length=1, description="Langfuse trace ID to score")
+    value: Literal[0, 1] = Field(..., description="1 for helpful/accurate, 0 for inaccurate")
+    comment: str | None = Field(default=None, max_length=500)
